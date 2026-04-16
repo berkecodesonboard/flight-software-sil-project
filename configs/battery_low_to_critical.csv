@@ -1,0 +1,6 @@
+time,battery_level,gps_ok,imu_ok,mission_cmd
+0,100,1,1,0
+1,100,1,1,1
+2,28,1,1,1
+3,14,1,1,1
+4,14,1,1,1
