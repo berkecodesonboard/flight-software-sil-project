@@ -1,254 +1,139 @@
-Flight Software SIL Project
+# Flight Software SIL Project 🚀
 
-A data-driven Software-in-the-Loop (SIL) test bench for a flight software supervisor / mode manager.
+Welcome! This repository houses a lightweight Software-in-the-Loop (SIL) test bench, built around a custom flight software supervisor and mode manager.
 
-This project simulates nominal and fault scenarios, replays them into a C++ supervisor core, and uses Python tooling for automated validation, plotting, and metrics extraction.
+Instead of focusing on vehicle dynamics, this project dives into the decision-making layer: what should the system do when things go wrong? By feeding simulated scenario data into a C++ state machine core, we use Python scripts to validate behaviors, plot the results, and extract performance metrics.
 
-What This Project Is
+Ultimately, it's about proving that the flight software makes the right call, whether the skies are clear or sensors are failing.
 
-This project models the decision layer of a flight software system.
+---
 
-It evaluates time-varying inputs such as:
+## 🎯 The Scope: What It Is (and Isn't)
 
-battery level
-GPS availability
-IMU availability
-mission command
+**What it does:**
+It acts as the brain of a flight system. It processes time-varying inputs—like battery levels, GPS/IMU availability, and mission commands—and dictates the active operating mode: 
+`BOOT` ➔ `IDLE` ➔ `MISSION` ➔ `DEGRADED` ➔ `SAFE`
 
-and decides which operational mode the system should be in:
+Based on these state transitions, it triggers critical output signals such as `payload_enabled`, `mission_abort`, `low_battery`, or `imu_fault`.
 
-BOOT
-IDLE
-MISSION
-DEGRADED
-SAFE
+**What it is *not*:**
+This isn't a full flight simulator. You won't find 6-DOF dynamics, actuator physics, or GNC control loops here. The scope is deliberately narrow: testing fault-aware, supervisory software logic.
 
-The project also generates output decisions such as:
+---
 
-payload_enabled
-mission_abort
-low_battery
-gps_fault
-imu_fault
-severity
-What This Project Is Not
+## 💡 Why I Built It This Way
 
-This project is not:
+Many software projects stop at *"I wrote a state machine."* I wanted to push this further and make the behavior truly testable, repeatable, and easy to inspect. 
 
-a full flight dynamics simulator
-a 6-DOF vehicle simulator
-a GNC/autopilot controller
-a hardware-in-the-loop setup
+That's why this isn't just a C++ demo; it's a complete verification workflow. It’s built around replayable scenario CSVs, automated validation, and clear visual plotting.
 
-It focuses only on supervisory flight software behavior and fault-aware mode transitions.
+---
 
-Project Goals
+## ⚙️ Core Logic: State Machine & Faults
 
-The main goals of this project are:
+### The Flow
+The supervisor follows a strict, deterministic flow:
+* **Starts** in `BOOT`.
+* **Transitions** to `IDLE` or `MISSION` based on command and system health.
+* **Downgrades** to `DEGRADED` for non-critical issues (e.g., low battery, persistent GPS loss).
+* **Escalates** to `SAFE` for critical failures (e.g., critical battery, dead IMU).
 
-simulate supervisor behavior under nominal and fault scenarios
-verify mode transitions automatically
-test fault persistence / debounce behavior
-visualize state evolution and fault responses
-build a small but structured SIL verification pipeline
-Current State Machine
-States
-BOOT
-IDLE
-MISSION
-DEGRADED
-SAFE
-Key Behaviors
-mission starts from IDLE when mission_cmd == true
-persistent GPS loss can trigger DEGRADED
-low battery can trigger DEGRADED
-critical battery can trigger SAFE
-persistent IMU fault can trigger SAFE
-SAFE is latched in the current implementation
-Severity Model
+*Note on the `SAFE` state:* Once the system enters `SAFE`, it is latched. This is an intentional design choice—treating `SAFE` as a protective, terminal mode rather than a state the system can silently recover from on its own.
 
-The project uses a 3-level severity model:
+### Severity Model
+To keep the logic readable but expressive, faults are mapped to a simple three-tier severity model:
+* **NONE:** All systems nominal.
+* **DEGRADED:** Minor or recoverable issues.
+* **CRITICAL:** Mission-ending failures.
 
-NONE
-DEGRADED
-CRITICAL
+This structure allows the system to represent meaningful escalation behavior without becoming overly complex.
 
-Typical mapping:
+---
 
-low battery -> DEGRADED
-critical battery -> CRITICAL
-persistent GPS loss -> DEGRADED
-persistent IMU fault -> CRITICAL
-Repository Structure
+## 📂 Repository Structure
+
+```text
 FSW-SIL-PROJECT/
-├─ configs/                 # scenario CSV files
+├─ configs/                 # Scenario CSV files
 ├─ cpp/
-│  ├─ include/              # headers
+│  ├─ include/              # C++ headers
 │  └─ src/                  # C++ source files
 ├─ docs/
-│  ├─ examples/             # selected example figures for documentation
-│  ├─ architecture.md       # architecture notes
-│  └─ state_diagram.md      # state machine notes
+│  ├─ examples/             # Selected example figures for documentation
+│  ├─ architecture.md       # Architecture notes
+│  └─ state_diagram.md      # State machine notes
 ├─ outputs/
-│  ├─ figures/              # generated plots
-│  ├─ logs/                 # generated trace logs
-│  └─ metrics/              # generated metrics CSV
+│  ├─ figures/              # Generated plots
+│  ├─ logs/                 # Generated trace logs
+│  └─ metrics/              # Generated metrics CSV
 ├─ python/
-│  ├─ analyze_metrics.py
-│  ├─ plot_logs.py
-│  ├─ run_all.py
-│  └─ validate_logs.py
-├─ tests/                   # reserved for future tests
+│  ├─ analyze_metrics.py    # Extracts test metrics
+│  ├─ plot_logs.py          # Generates visual data
+│  ├─ run_all.py            # Main execution script
+│  └─ validate_logs.py      # Automated behavior validation
+├─ tests/                   # Reserved for future unit/integration tests
 ├─ .gitignore
 ├─ CMakeLists.txt
 └─ README.md
-Scenario Set
-Baseline scenarios
-battery_low_to_critical.csv
-gps_dropout_recover.csv
-gps_plus_low_battery.csv
-imu_intermittent_glitch.csv
-imu_persistent_after_gps_loss.csv
-mission_cancel_during_degraded.csv
-Extended scenarios
-battery_drain_escalation.csv
-gps_burst_then_recover.csv
-imu_glitch_then_persistent.csv
 
-These scenarios are replayed automatically through the pipeline.
+## 🧪 Test Scenarios & Coverage
 
-Example Behaviors Covered
+We don't just test the happy path. The `configs/` directory contains a suite of baseline and extended CSV scenarios designed to stress-test the supervisor from multiple angles. 
 
-The current scenario set demonstrates:
+Instead of manually forcing states, the pipeline replays scenarios that cover:
+* **Sensor Dropouts:** GPS loss and subsequent recovery.
+* **Resource Drain:** Battery degradation from nominal to critical.
+* **Signal Noise:** Differentiating between intermittent IMU glitches (ignore) and persistent faults (trigger `SAFE`).
+* **Cascading Failures:** Multi-fault escalation and mission cancellations during degraded states.
 
-GPS dropout and recovery
-low battery to critical battery escalation
-intermittent IMU glitches without false alarms
-persistent IMU faults causing safe-mode transition
-multi-fault escalation behavior
-degraded-to-idle transition when mission is canceled
-repeated degradation and recovery behavior
-Build and Run
-Requirements
-C++17 compiler
-CMake
-Python 3.x
-Python packages:
-pandas
-matplotlib
-Install Python dependencies
-python -m pip install pandas matplotlib
-Run the full pipeline
+---
+
+## 🚀 Build & Run
+
+### Prerequisites
+* C++17 compiler
+* CMake
+* Python 3.x (with `pandas` and `matplotlib`)
+
+```bash
+# Install Python dependencies
+pip install pandas matplotlib
+
+# Run the entire pipeline
 python python/run_all.py
+What happens under the hood when you run this?
+The script acts as an automated test bench. It builds the C++ project, feeds all configuration CSVs into the state machine, evaluates the expected behaviors via Python, and automatically generates logs, plots, and metrics.
 
-This command will:
+📊 Outputs & Verification
+This is where the project transitions from a simple FSM demo into a structured verification bench. Without validation, it’s just code executing; with it, it’s a testable architecture.
 
-build the C++ project
-replay all scenarios from configs/
-generate trace logs in outputs/logs/
-validate expected behavior
-generate plots in outputs/figures/
-compute summary metrics in outputs/metrics/
-Generated Outputs
-Logs
+For every scenario run, the pipeline generates:
 
-For each scenario, the executable writes a trace log:
+Trace Logs (outputs/logs/): Step-by-step records of input signals and supervisor decisions, making it easy to inspect exactly what happened and why.
 
-outputs/logs/<scenario_name>_trace.csv
+Data Visualization (outputs/figures/): Auto-generated timelines showing state transitions, battery curves, and fault flag triggers. (Check docs/examples/ for sample plots).
 
-These trace logs contain both:
+Performance Metrics (outputs/metrics/): Summaries of reaction times and final-state data.
 
-input signals
-supervisor outputs
+The validation layer actively checks if the state sequences match expectations, ensures recovery behaviors work, and confirms that SAFE mode latches correctly.
 
-This makes the results fully traceable.
+🚧 Limitations & Roadmap
+While this project establishes a solid verification mindset—combining fault management, replay testing, and trace generation—it is still a compact sandbox.
 
-Figures
+Current Limitations:
 
-The plotting pipeline generates:
+No realistic stochastic sensor noise models.
 
-state timeline plots
-battery vs time plots
-input flag plots
-fault flag plots
-output plots
-Metrics
+Lacks formal requirement traceability.
 
-The metrics pipeline generates:
+The tests/ directory is currently a placeholder; unit tests are pending.
 
-outputs/metrics/scenario_metrics.csv
+Future Work:
 
-This file summarizes per-scenario timing and final-state behavior.
+Real Log Replay: Upgrading from synthetic CSVs to real flight log ingestion.
 
-Example Results
+Transition Tables: Refactoring guard conditions into explicit, formal transition tables.
 
-Selected example figures are stored in:
+Advanced Metrics: Implementing richer reaction-time analysis and failure summaries.
 
-docs/examples/battery_drain_escalation_battery.png
-docs/examples/battery_drain_escalation_outputs.png
-docs/examples/gps_burst_then_recover_state.png
-docs/examples/imu_glitch_then_persistent_faults.png
-docs/examples/imu_glitch_then_persistent_state.png
-
-These examples illustrate:
-
-battery threshold crossing
-repeated degraded/recovery behavior
-persistent fault confirmation
-safe-mode transition
-Validation Strategy
-
-The validation layer checks:
-
-expected state sequences
-fault flag behavior
-recovery behavior
-safe-mode latching
-mission cancel handling
-
-This turns the project into a scenario-driven verification bench, not just a visual demo.
-
-Why This Project Matters
-
-This project demonstrates skills relevant to:
-
-embedded software design
-state machine implementation
-flight software supervision
-fault management
-replay-based testing
-automated verification
-trace generation and analysis
-
-It is especially useful as a compact example of flight software verification thinking.
-
-Current Limitations
-
-The current version does not yet include:
-
-realistic sensor noise models
-synthetic stochastic scenario generation
-real sensor log replay
-formal transition tables / requirement traceability
-unit tests in the tests/ folder
-
-The tests/ directory is currently reserved for future work.
-
-Future Work
-
-Planned next steps include:
-
-reaction-time analysis improvements
-synthetic realistic scenario generation
-real log replay support
-richer metrics and failure summaries
-explicit transition tables / guard conditions
-additional automated tests in tests/
-Documentation
-
-Additional notes are available in:
-
-docs/architecture.md
-docs/state_diagram.md
-
-These documents describe the current architecture and state-machine logic in more detail.
+For a deeper dive into the logic, check out docs/architecture.md and docs/state_diagram.md.
